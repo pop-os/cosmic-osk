@@ -577,6 +577,14 @@ impl App {
         }
     }
 
+    fn ei_flush(&self) {
+        if let Some(conn) = &self.ei_conn
+            && let Err(err) = conn.flush()
+        {
+            log::error!("failed to flush EI connection: {err}");
+        }
+    }
+
     pub fn release_all(&mut self) {
         let pressed = self.pressed.clone();
         for (keycode, kind) in pressed {
@@ -810,11 +818,7 @@ impl Application for App {
                     device.frame(0, 1); // TODO
                 }
                 if frame_pointer | frame_scroll {
-                    self.ei_conn
-                        .as_ref()
-                        .unwrap()
-                        .flush()
-                        .expect("failed to flush EI connection");
+                    self.ei_flush();
                 }
             }
             Message::Focus(id) => {
@@ -896,11 +900,7 @@ impl Application for App {
 
                     // TODO device frame
                     device.frame(0, 1); // TODO
-                    self.ei_conn
-                        .as_ref()
-                        .unwrap()
-                        .flush()
-                        .expect("failed to flush EI connection");
+                    self.ei_flush();
                 }
             }
             Message::SetAppTheme(app_theme) => {
@@ -959,6 +959,30 @@ impl Application for App {
                 match evt {
                     ei::Msg::Connection(conn) => {
                         self.ei_conn = Some(conn);
+                    }
+                    ei::Msg::Disconnected => {
+                        self.ei_conn = None;
+                        self.ei_button = None;
+                        self.ei_keyboard = None;
+                        self.ei_pointer = None;
+                        self.ei_scroll = None;
+                        self.pressed.clear();
+                        self.sticky.clear();
+                    }
+                    ei::Msg::Event(reis::event::EiEvent::DeviceRemoved(evt)) => {
+                        let device = evt.device.device();
+                        if self.ei_button.as_ref().is_some_and(|(d, _)| d == device) {
+                            self.ei_button = None;
+                        }
+                        if self.ei_keyboard.as_ref().is_some_and(|(d, _)| d == device) {
+                            self.ei_keyboard = None;
+                        }
+                        if self.ei_pointer.as_ref().is_some_and(|(d, _)| d == device) {
+                            self.ei_pointer = None;
+                        }
+                        if self.ei_scroll.as_ref().is_some_and(|(d, _)| d == device) {
+                            self.ei_scroll = None;
+                        }
                     }
                     ei::Msg::Event(reis::event::EiEvent::SeatAdded(evt)) => {
                         use reis::event::DeviceCapability;
@@ -1226,11 +1250,7 @@ impl Application for App {
 
                                     // TODO device frame
                                     device.frame(0, 1); // TODO
-                                    self.ei_conn
-                                        .as_ref()
-                                        .unwrap()
-                                        .flush()
-                                        .expect("failed to flush EI connection");
+                                    self.ei_flush();
                                 }
                             }
                             // Toggle scrolling on right thumb
