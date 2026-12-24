@@ -242,6 +242,7 @@ pub enum Message {
     SetImeActivation(bool),
     SetNumpad(bool),
     Size(Size),
+    SurfaceClosed(window::Id),
     Ei(ei::Msg),
     Gilrs(gilrs::Event),
 }
@@ -955,6 +956,13 @@ impl Application for App {
                     return Task::batch(tasks);
                 }
             }
+            Message::SurfaceClosed(id) => {
+                if self.surface_id == Some(id) {
+                    self.surface_id = None;
+                    self.release_all();
+                    return self.show(self.show_reason);
+                }
+            }
             Message::Ei(evt) => {
                 match evt {
                     ei::Msg::Connection(conn) => {
@@ -1586,6 +1594,12 @@ impl Application for App {
                     ),
                     _,
                 ) => Some(Message::Size(size)),
+                (
+                    event::Event::PlatformSpecific(event::PlatformSpecific::Wayland(
+                        event::wayland::Event::Layer(event::wayland::LayerEvent::Done, _, id),
+                    )),
+                    _,
+                ) => Some(Message::SurfaceClosed(id)),
                 _ => None,
             }),
             Config::subscription().map(|update| {
